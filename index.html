@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Wild Lion 3D</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #111;
+    font-family: Arial, sans-serif;
+}
+
+canvas {
+    display: block;
+}
+
+#loading {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    color: white;
+    background: #16200d;
+}
+
+#loading h1 {
+    font-size: 42px;
+    margin: 0 0 15px;
+}
+
+#start {
+    padding: 15px 40px;
+    border: 0;
+    border-radius: 12px;
+    background: #d89a27;
+    color: white;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+#hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 20;
+    color: white;
+    font-weight: bold;
+    text-shadow: 2px 2px 4px black;
+}
+
+.stat {
+    margin-bottom: 8px;
+}
+
+.bar {
+    width: 190px;
+    height: 18px;
+    border: 2px solid white;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #222;
+}
+
+.fill {
+    width: 100%;
+    height: 100%;
+}
+
+#health {
+    background: #d62828;
+}
+
+#hunger {
+    background: #e3a126;
+}
+
+#message {
+    position: fixed;
+    top: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    color: white;
+    font-size: 22px;
+    font-weight: bold;
+    text-shadow: 2px 2px 5px black;
+    pointer-events: none;
+}
+
+#joystick {
+    position: fixed;
+    left: 25px;
+    bottom: 25px;
+    width: 150px;
+    height: 150px;
+    z-index: 30;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,.4);
+    background: rgba(255,255,255,.12);
+    touch-action: none;
+}
+
+#stick {
+    position: absolute;
+    left: 42px;
+    top: 42px;
+    width: 65px;
+    height: 65px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.5);
+    border: 2px solid white;
+}
+
+#buttons {
+    position: fixed;
+    right: 25px;
+    bottom: 30px;
+    z-index: 30;
+    display: flex;
+    gap: 15px;
+}
+
+.action {
+    width: 90px;
+    height: 90px;
+    border-radius: 50%;
+    border: 3px solid white;
+    color: white;
+    font-weight: bold;
+    font-size: 15px;
+    background: rgba(170,30,30,.85);
+    box-shadow: 0 5px 15px #0008;
+}
+
+#eat {
+    background: rgba(40,145,55,.85);
+}
+
+.action:active {
+    transform: scale(.9);
+}
+
+#instructions {
+    position: fixed;
+    right: 15px;
+    top: 15px;
+    color: white;
+    z-index: 10;
+    font-size: 13px;
+    text-align: right;
+    text-shadow: 2px 2px 4px black;
+}
+
+@media (max-width: 600px) {
+    #instructions {
+        display: none;
+    }
+
+    #hud {
+        font-size: 13px;
+    }
+
+    .bar {
+        width: 145px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="loading">
+    <h1>WILD LION 3D</h1>
+    <p>Loading the savanna...</p>
+    <button id="start">START GAME</button>
+</div>
+
+<div id="hud">
+    <div class="stat">
+        HEALTH
+        <div class="bar">
+            <div id="health" class="fill"></div>
+        </div>
+    </div>
+
+    <div class="stat">
+        HUNGER
+        <div class="bar">
+            <div id="hunger" class="fill"></div>
+        </div>
+    </div>
+
+    <div>PREY: <span id="kills">0</span></div>
+</div>
+
+<div id="message"></div>
+
+<div id="instructions">
+    WASD / Arrow Keys — Move<br>
+    F — Kill<br>
+    E — Eat
+</div>
+
+<div id="joystick">
+    <div id="stick"></div>
+</div>
+
+<div id="buttons">
+    <button class="action" id="kill">KILL</button>
+    <button class="action" id="eat">EAT</button>
+</div>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+
+<script type="module">
+
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+/* =========================================================
+   BASIC SETUP
+========================================================= */
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x91c7e8);
+scene.fog = new THREE.Fog(0x91c7e8, 100, 550);
+
+const camera = new THREE.PerspectiveCamera(
+    65,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000
+);
+
+camera.position.set(0, 9, 14);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias: true
+});
+
+renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+);
+
+renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio, 2)
+);
+
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+document.body.appendChild(renderer.domElement);
+
+
+/* =========================================================
+   LIGHTING
+========================================================= */
+
+const hemi = new THREE.HemisphereLight(
+    0xffe5b0,
+    0x40502c,
+    2.2
+);
+
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(
+    0xfff0c0,
+    3
+);
+
+sun.position.set(-100, 150, 80);
+sun.castShadow = true;
+
+sun.shadow.mapSize.width = 2048;
+sun.shadow.mapSize.height = 2048;
+
+sun.shadow.camera.left = -180;
+sun.shadow.camera.right = 180;
+sun.shadow.camera.top = 180;
+sun.shadow.camera.bottom = -180;
+
+scene.add(sun);
+
+
+/* =========================================================
+   WORLD
+========================================================= */
+
+const WORLD_SIZE = 500;
+
+const groundGeometry = new THREE.PlaneGeometry(
+    WORLD_SIZE,
+    WORLD_SIZE,
+    100,
+    100
+);
+
+const groundMaterial = new THREE.MeshStandardMaterial({
+    color: 0x718c3a,
+    roughness: 1
+});
+
+const ground = new THREE.Mesh(
+    groundGeometry,
+    groundMaterial
+);
+
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+
+scene.add(ground);
+
+
+/* =========================================================
+   WATER
+========================================================= */
+
+const waterGeometry = new THREE.CircleGeometry(35, 64);
+
+const waterMaterial = new THREE.MeshStandardMaterial({
+    color: 0x4d9bb5,
+    roughness: .25,
+    metalness: .05
+});
+
+const water = new THREE.Mesh(
+    waterGeometry,
+    waterMaterial
+);
+
+water.rotation.x = -Math.PI / 2;
+water.position.set(-100, .05, -70);
+
+scene.add(water);
+
+
+/* =========================================================
+   TREES
+========================================================= */
+
+function createTree(x, z, scale = 1) {
+
+    const group = new THREE.Group();
+
+    const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(
+            1.1 * scale,
+            1.5 * scale,
+            7 * scale,
+            8
+        ),
+        new THREE.MeshStandardMaterial({
+            color: 0x63452c
+        })
+    );
+
+    trunk.position.y = 3.5 * scale;
+    trunk.castShadow = true;
+
+    group.add(trunk);
+
+    const crownMaterial =
+        new THREE.MeshStandardMaterial({
+            color: 0x304f24
+        });
+
+    for (let i = 0; i < 5; i++) {
+
+        const crown = new THREE.Mesh(
+            new THREE.SphereGeometry(
+                (4 + Math.random() * 2) * scale,
+                12,
+                8
+            ),
+            crownMaterial
+        );
+
+        crown.position.set(
+            (Math.random() - .5) * 5 * scale,
+            (6 + Math.random() * 3) * scale,
+            (Math.random() - .5) * 5 * scale
+        );
+
+        crown.castShadow = true;
+
+        group.add(crown);
+    }
+
+    group.position.set(x, 0, z);
+
+    scene.add(group);
+}
+
+
+/* =========================================================
+   ROCKS
+========================================================= */
+
+function createRock(x, z) {
+
+    const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(
+            1 + Math.random() * 2,
+            0
+        ),
+        new THREE.MeshStandardMaterial({
+            color: 0x69604e,
+            roughness: 1
+        })
+    );
+
+    rock.position.set(
+        x,
+        1,
+        z
+    );
+
+    rock.scale.y = .6;
+
+    rock.rotation.set(
+        Math.random(),
+        Math.random(),
+        Math.random()
+    );
+
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+
+    scene.add(rock);
+}
+
+
+for (let i = 0; i < 65; i++) {
+
+    const x = (Math.random() - .5) * 450;
+    const z = (Math.random() - .5) * 450;
+
+    if (
+        Math.hypot(x + 100, z + 70) < 50
+    ) continue;
+
+    createTree(
+        x,
+        z,
+        .7 + Math.random() * .7
+    );
+}
+
+
+for (let i = 0; i < 80; i++) {
+
+    const x = (Math.random() - .5) * 470;
+    const z = (Math.random() - .5) * 470;
+
+    createRock(x, z);
+}
+
+
+/* =========================================================
+   ANIMAL DATA
+========================================================= */
+
+const animalTypes = {
+
+    zebra: {
+        name: "Zebra",
+        body: 0xf1f1e8,
+        dark: 0x222222,
+        speed: .10,
+        size: 1.25,
+        food: 30
+    },
+
+    deer: {
+        name: "Deer",
+        body: 0x986039,
+        dark: 0x55331f,
+        speed: .14,
+        size: 1.0,
+        food: 25
+    },
+
+    cow: {
+        name: "Cow",
+        body: 0x77523b,
+        dark: 0x211b17,
+        speed: .08,
+        size: 1.45,
+        food: 40
+    },
+
+    buffalo: {
+        name: "Buffalo",
+        body: 0x28251f,
+        dark: 0x15130f,
+        speed: .075,
+        size: 1.65,
+        food: 50
+    }
+};
+
+
+/* =========================================================
+   ANIMAL CREATION
+========================================================= */
+
+const animals = [];
+
+function box(
+    w,
+    h,
+    d,
+    material
+) {
+
+    const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        material
+    );
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    return mesh;
+}
+
+
+function createAnimal(typeName) {
+
+    const data = animalTypes[typeName];
+
+    const group = new THREE.Group();
+
+    const bodyMaterial =
+        new THREE.MeshStandardMaterial({
+            color: data.body,
+            roughness: .9
+        });
+
+    const darkMaterial =
+        new THREE.MeshStandardMaterial({
+            color: data.dark,
+            roughness: .9
+        });
+
+    /* Body */
+
+    const body = new THREE.Mesh(
+        new THREE.SphereGeometry(
+            data.size,
+            16,
+            10
+        ),
+        bodyMaterial
+    );
+
+    body.scale.set(
+        1.45,
+        .8,
+        .75
+    );
+
+    body.position.y = data.size + .7;
+    body.castShadow = true;
+
+    group.add(body);
+
+
+    /* Head */
+
+    const head = new THREE.Mesh(
+        new THREE.SphereGeometry(
+            data.size * .55,
+            14,
+            10
+        ),
+        bodyMaterial
+    );
+
+    head.position.set(
+        0,
+        data.size + .9,
+        data.size * 1.15
+    );
+
+    head.castShadow = true;
+
+    group.add(head);
+
+
+    /* Nose */
+
+    const nose = new THREE.Mesh(
+        new THREE.SphereGeometry(
+            data.size * .2,
+            10,
+            8
+        ),
+        darkMaterial
+    );
+
+    nose.position.set(
+        0,
+        data.size + .75,
+        data.size * 1.62
+    );
+
+    group.add(nose);
+
+
+    /* Legs */
+
+    const legPositions = [
+        [-.65, -.45],
+        [.65, -.45],
+        [-.65, .45],
+        [.65, .45]
+    ];
+
+    for (const [x, z] of legPositions) {
+
+        const leg = box(
+            data.size * .28,
+            data.size * 1.5,
+            data.size * .28,
+            bodyMaterial
+        );
+
+        leg.position.set(
+            x * data.size,
+            data.size * .65,
+            z * data.size
+        );
+
+        group.add(leg);
+    }
+
+
+    /* Zebra stripes */
+
+    if (typeName === "zebra") {
+
+        for (let i = -2; i <= 2; i++) {
+
+            const stripe = box(
+                .08,
+                1.1,
+                1.0,
+                darkMaterial
+            );
+
+            stripe.position.set(
+                i * .35,
+                data.size + .7,
+                0
+            );
+
+            stripe.rotation.y = .35;
+
+            group.add(stripe);
+        }
+    }
+
+
+    /* Buffalo horns */
+
+    if (typeName === "buffalo") {
+
+        const hornMaterial =
+            new THREE.MeshStandardMaterial({
+                color: 0xc8b38a
+            });
+
+        for (const side of [-1, 1]) {
+
+            const horn = new THREE.Mesh(
+                new THREE.TorusGeometry(
+                    data.size * .45,
+                    .12,
+                    8,
+                    16,
+                    Math.PI
+                ),
+                hornMaterial
+            );
+
+            horn.rotation.z = side * Math.PI / 2;
+            horn.rotation.x = Math.PI / 2;
+
+            horn.position.set(
+                side * data.size * .5,
+                data.size + 1.15,
+                data.size * 1.1
+            );
+
+            group.add(horn);
+        }
+    }
+
+
+    /* Tail */
+
+    const tail = new THREE.Mesh(
+        new THREE.CylinderGeometry(
+            .08,
+            .13,
+            data.size * 1.2,
+            8
+        ),
+        darkMaterial
+    );
+
+    tail.rotation.x = Math.PI / 2;
+
+    tail.position.set(
+        0,
+        data.size + .7,
+        -data.size * 1.3
+    );
+
+    group.add(tail);
+
+
+    /* Position */
+
+    group.position.set(
+        (Math.random() - .5) * 400,
+        0,
+        (Math.random() - .5) * 400
+    );
+
+    group.rotation.y =
+        Math.random() * Math.PI * 2;
+
+
+    scene.add(group);
+
+    const animal = {
+        group,
+        type: typeName,
+        data,
+        alive: true,
+        fleeing: false,
+        fleeTime: 0,
+        speedMultiplier: 1,
+        rotationSpeed: 0,
+        food: data.food
+    };
+
+    animals.push(animal);
+
+    return animal;
+}
+
+
+const typeList = [
+    "zebra",
+    "zebra",
+    "zebra",
+    "zebra",
+    "zebra",
+    "deer",
+    "deer",
+    "deer",
+    "deer",
+    "cow",
+    "cow",
+    "cow",
+    "buffalo",
+    "buffalo",
+    "buffalo"
+];
+
+for (const type of typeList) {
+    createAnimal(type);
+}
+
+
+/* =========================================================
+   LION
+========================================================= */
+
+const lion = new THREE.Group();
+
+const lionBodyMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0xb97832,
+        roughness: .9
+    });
+
+const lionDarkMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x4a2b18,
+        roughness: 1
+    });
+
+const lionNoseMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x20140e
+    });
+
+
+/* Body */
+
+const lionBody = new THREE.Mesh(
+    new THREE.SphereGeometry(
+        2,
+        20,
+        14
+    ),
+    lionBodyMaterial
+);
+
+lionBody.scale.set(
+    1.6,
+    .85,
+    .85
+);
+
+lionBody.position.y = 2.4;
+lionBody.castShadow = true;
+
+lion.add(lionBody);
+
+
+/* Mane */
+
+const mane = new THREE.Mesh(
+    new THREE.SphereGeometry(
+        1.75,
+        20,
+        16
+    ),
+    lionDarkMaterial
+);
+
+mane.scale.set(
+    1,
+    1.05,
+    .9
+);
+
+mane.position.set(
+    0,
+    3.15,
+    1.45
+);
+
+mane.castShadow = true;
+
+lion.add(mane);
+
+
+/* Head */
+
+const lionHead = new THREE.Mesh(
+    new THREE.SphereGeometry(
+        1.25,
+        18,
+        14
+    ),
+    lionBodyMaterial
+);
+
+lionHead.position.set(
+    0,
+    3.25,
+    2.15
+);
+
+lionHead.castShadow = true;
+
+lion.add(lionHead);
+
+
+/* Nose */
+
+const lionNose = new THREE.Mesh(
+    new THREE.SphereGeometry(
+        .28,
+        10,
+        8
+    ),
+    lionNoseMaterial
+);
+
+lionNose.position.set(
+    0,
+    3.15,
+    3.25
+);
+
+lion.add(lionNose);
+
+
+/* Eyes */
+
+const eyeMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0xffd23f,
+        emissive: 0x221500
+    });
+
+for (const side of [-1, 1]) {
+
+    const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(
+            .13,
+            8,
+            8
+        ),
+        eyeMaterial
+    );
+
+    eye.position.set(
+        side * .42,
+        3.48,
+        3.05
+    );
+
+    lion.add(eye);
+}
+
+
+/* Ears */
+
+for (const side of [-1, 1]) {
+
+    const ear = new THREE.Mesh(
+        new THREE.ConeGeometry(
+            .45,
+            .7,
+            8
+        ),
+        lionDarkMaterial
+    );
+
+    ear.position.set(
+        side * .8,
+        4.15,
+        2.05
+    );
+
+    lion.add(ear);
+}
+
+
+/* Legs */
+
+for (const x of [-1, 1]) {
+
+    for (const z of [-.65, .65]) {
+
+        const leg = new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .28,
+                .36,
+                2.2,
+                10
+            ),
+            lionBodyMaterial
+        );
+
+        leg.position.set(
+            x * 1.15,
+            1.1,
+            z
+        );
+
+        leg.castShadow = true;
+
+        lion.add(leg);
+    }
+}
+
+
+/* Tail */
+
+const lionTail = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+        .12,
+        .2,
+        3.2,
+        10
+    ),
+    lionBodyMaterial
+);
+
+lionTail.rotation.x = Math.PI / 2;
+
+lionTail.position.set(
+    0,
+    2.6,
+    -2.8
+);
+
+lionTail.castShadow = true;
+
+lion.add(lionTail);
+
+
+/* Lion position */
+
+lion.position.set(
+    0,
+    0,
+    0
+);
+
+scene.add(lion);
+
+
+/* =========================================================
+   PLAYER
+========================================================= */
+
+const player = {
+    speed: .22,
+    health: 100,
+    hunger: 100,
+    kills: 0,
+    moving: false
+};
+
+
+/* =========================================================
+   JOYSTICK
+========================================================= */
+
+const joystick = {
+    x: 0,
+    y: 0,
+    active: false
+};
+
+const joystickElement =
+    document.getElementById("joystick");
+
+const stick =
+    document.getElementById("stick");
+
+function moveJoystick(x, y) {
+
+    const rect =
+        joystickElement.getBoundingClientRect();
+
+    let dx =
+        x - (rect.left + rect.width / 2);
+
+    let dy =
+        y - (rect.top + rect.height / 2);
+
+    const max = 55;
+
+    const length = Math.hypot(dx, dy);
+
+    if (length > max) {
+
+        dx = dx / length * max;
+        dy = dy / length * max;
+    }
+
+    joystick.x = dx / max;
+    joystick.y = dy / max;
+
+    stick.style.left =
+        `${42 + dx}px`;
+
+    stick.style.top =
+        `${42 + dy}px`;
+}
+
+function resetJoystick() {
+
+    joystick.active = false;
+    joystick.x = 0;
+    joystick.y = 0;
+
+    stick.style.left = "42px";
+    stick.style.top = "42px";
+}
+
+joystickElement.addEventListener(
+    "pointerdown",
+    e => {
+
+        joystick.active = true;
+
+        joystickElement.setPointerCapture(
+            e.pointerId
+        );
+
+        moveJoystick(
+            e.clientX,
+            e.clientY
+        );
+    }
+);
+
+joystickElement.addEventListener(
+    "pointermove",
+    e => {
+
+        if (!joystick.active) return;
+
+        moveJoystick(
+            e.clientX,
+            e.clientY
+        );
+    }
+);
+
+joystickElement.addEventListener(
+    "pointerup",
+    resetJoystick
+);
+
+joystickElement.addEventListener(
+    "pointercancel",
+    resetJoystick
+);
+
+
+/* =========================================================
+   KEYBOARD
+========================================================= */
+
+const keys = {};
+
+window.addEventListener(
+    "keydown",
+    e => {
+
+        keys[e.key.toLowerCase()] = true;
+
+        if (
+            e.key.toLowerCase() === "f"
+        ) kill();
+
+        if (
+            e.key.toLowerCase() === "e"
+        ) eat();
+    }
+);
+
+window.addEventListener(
+    "keyup",
+    e => {
+        keys[e.key.toLowerCase()] = false;
+    }
+);
+
+
+/* =========================================================
+   MOVEMENT
+========================================================= */
+
+function updatePlayer() {
+
+    let x = joystick.x;
+    let z = joystick.y;
+
+    if (
+        keys.w ||
+        keys.arrowup
+    ) z = -1;
+
+    if (
+        keys.s ||
+        keys.arrowdown
+    ) z = 1;
+
+    if (
+        keys.a ||
+        keys.arrowleft
+    ) x = -1;
+
+    if (
+        keys.d ||
+        keys.arrowright
+    ) x = 1;
+
+    const moving =
+        Math.abs(x) > .05 ||
+        Math.abs(z) > .05;
+
+    player.moving = moving;
+
+    if (!moving) return;
+
+    const length =
+        Math.hypot(x, z);
+
+    x /= 
